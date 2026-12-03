@@ -11,6 +11,9 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import handlebars from 'handlebars';
 
+// Валідний bcrypt-хеш для порівняння, коли користувача немає (вирівнює час відповіді)
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync('dummy-password', 10);
+
 export const registerUser = async (payload) => {
   const user = await UsersCollection.findOne({ email: payload.email });
   if (user) throw createHttpError(409, 'Email in use');
@@ -22,9 +25,13 @@ export const registerUser = async (payload) => {
 
 export const loginUser = async (payload) => {
   const user = await UsersCollection.findOne({ email: payload.email });
-  if (!user) throw createHttpError(401, 'User not found');
-  const isEqual = await bcrypt.compare(payload.password, user.password);
-  if (!isEqual) throw createHttpError(401, 'Unauthorized');
+  // Однакова відповідь для неіснуючого email і невірного пароля, щоб не перелічувати користувачів.
+  // Порівняння виконуємо завжди, щоб час відповіді не видавав наявність акаунта.
+  const isEqual = await bcrypt.compare(
+    payload.password,
+    user?.password ?? DUMMY_PASSWORD_HASH,
+  );
+  if (!user || !isEqual) throw createHttpError(401, 'Invalid email or password');
 
   await SessionsCollection.deleteOne({ userId: user._id });
 
@@ -79,9 +86,8 @@ export const refreshUsersSession = async ({ sessionId, refreshToken }) => {
 
 export const requestResetToken = async (email) => {
   const user = await UsersCollection.findOne({ email });
-  if (!user) {
-    throw createHttpError(404, 'User not found');
-  }
+  // Для неіснуючого email нічого не робимо, але відповідь така сама, як для існуючого
+  if (!user) return;
 
   const resetToken = jwt.sign(
     {

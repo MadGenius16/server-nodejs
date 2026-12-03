@@ -1,6 +1,8 @@
 import cors from 'cors';
 
+// Точні origin-и, а не піддомени: будь-хто може створити проєкт на *.vercel.app
 const allowedOrigins = [
+  'https://contacts-students-client.vercel.app',
   'http://localhost:5173',
   'http://127.0.0.1:5173',
   'http://localhost:3000',
@@ -10,20 +12,15 @@ const allowedOrigins = [
 export const corsMiddleware = () =>
   cors({
     origin: (origin, callback) => {
-      // Дозволяємо запити без заголовка Origin (наприклад, Postman, мобільні додатки, curl)
+      // Запити без заголовка Origin (curl, Postman, server-to-server) не є браузерними CORS-запитами
       if (!origin) return callback(null, true);
 
-      if (
-        allowedOrigins.includes(origin) ||
-        origin.includes('localhost') ||
-        origin.includes('127.0.0.1') ||
-        origin.endsWith('.vercel.app') ||
-        origin.endsWith('.onrender.com')
-      ) {
+      if (allowedOrigins.includes(origin)) {
         return callback(null, true);
       }
 
-      return callback(null, true);
+      // Без дозволу браузер не зможе прочитати відповідь
+      return callback(null, false);
     },
     credentials: true,
     optionsSuccessStatus: 200,
